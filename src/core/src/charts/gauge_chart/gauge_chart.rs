@@ -36,12 +36,14 @@ pub struct GaugeChartConfig {
     pub zone_gap_degrees: f64,
     pub track_color: String,
     pub progress_color: String,
-    pub needle_color: String,
-    pub needle_base_width: f64,
-    pub arc_thickness: f64,
+    /// Thickness of the thin outer zone track (was `arc_thickness`).
+    pub track_thickness: f64,
+    /// Thickness of the thick inner progress arc (replaces the needle).
+    pub progress_thickness: f64,
+    /// Radial gap between the outer track and the inner progress arc.
+    pub track_gap: f64,
     pub show_value: bool,
     pub value_color: Option<String>,
-    pub pivot_border_color: String,
     pub unit: String,
     pub label: String,
 }
@@ -56,12 +58,11 @@ impl Default for GaugeChartConfig {
             zone_gap_degrees: 0.5,
             track_color: "#e5e7eb".into(),
             progress_color: "#4f46e5".into(),
-            needle_color: "#111827".into(),
-            needle_base_width: 10.0,
-            arc_thickness: 26.0,
+            track_thickness: 8.0,
+            progress_thickness: 24.0,
+            track_gap: 6.0,
             show_value: true,
             value_color: None,
-            pivot_border_color: "#d1d5db".into(),
             unit: String::new(),
             label: String::new(),
         }
@@ -78,25 +79,17 @@ struct ZoneArc {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct NeedleTriangle {
-    tip: (f64, f64),
-    base_left: (f64, f64),
-    base_right: (f64, f64),
-}
-
-#[derive(Clone, Debug, PartialEq)]
 struct GaugeLayout {
-    clamped_value: f64,
     start_angle: f64,
     end_angle: f64,
     value_angle: f64,
     center_x: f64,
     center_y: f64,
-    radius: f64,
-    pivot_radius: f64,
+    track_radius: f64,
+    progress_radius: f64,
     value_font_size: f64,
     label_font_size: f64,
-    needle: NeedleTriangle,
+    value_text: String,
     zone_arcs: Vec<ZoneArc>,
     use_zone_style: bool,
     active_color: String,
@@ -271,21 +264,29 @@ fn compute_gauge_layout(
     let end_angle = mid_angle + half_sweep;
 
     let label_margin = 26.0;
-    let value_text_reserve = 56.0;
 
     let (min_cos, max_cos, min_sin, max_sin) = angle_extent(start_angle, end_angle);
 
+    // `radius` = outermost edge of the gauge (outer edge of the zone track).
     let radius_from_width = (width - label_margin * 2.0) / (max_cos - min_cos).max(0.01);
-    let radius_from_height =
-        (height - label_margin * 2.0 - value_text_reserve) / (max_sin - min_sin).max(0.01);
+    let radius_from_height = (height - label_margin * 2.0) / (max_sin - min_sin).max(0.01);
     let radius = radius_from_width.min(radius_from_height).max(10.0);
 
     let center_x = width / 2.0;
     let center_y = label_margin - radius * min_sin;
 
-    let pivot_radius = (radius * 0.35).clamp(20.0, 70.0);
-    let value_font_size = (pivot_radius * 0.55).max(11.0);
-    let label_font_size = (pivot_radius * 0.32).max(8.0);
+    // Centerline of the thin outer zone track
+    let track_radius = (radius - config.track_thickness / 2.0).max(1.0);
+
+    // Centerline of the thick inner progress arc
+    let progress_radius = (track_radius
+        - config.track_thickness / 2.0
+        - config.track_gap
+        - config.progress_thickness / 2.0)
+        .max(1.0);
+
+    // Free space inside the progress arc for the value/label
+    let inner_radius = (progress_radius - config.progress_thickness / 2.0).max(1.0);
 
     let value_angle = value_to_angle(
         clamped_value,
@@ -295,31 +296,21 @@ fn compute_gauge_layout(
         end_angle,
     );
 
-    let needle_start = pivot_radius;
-    let needle_end = radius - config.arc_thickness - 4.0;
-    let perp_angle = value_angle + PI / 2.0;
-    let half_base = config.needle_base_width / 2.0;
-
-    let tip = (
-        center_x + needle_end * value_angle.cos(),
-        center_y + needle_end * value_angle.sin(),
-    );
-    let base_center_x = center_x + needle_start * value_angle.cos();
-    let base_center_y = center_y + needle_start * value_angle.sin();
-    let base_left = (
-        base_center_x + half_base * perp_angle.cos(),
-        base_center_y + half_base * perp_angle.sin(),
-    );
-    let base_right = (
-        base_center_x - half_base * perp_angle.cos(),
-        base_center_y - half_base * perp_angle.sin(),
-    );
-
-    let needle = NeedleTriangle {
-        tip,
-        base_left,
-        base_right,
+    let value_text = if config.unit.is_empty() {
+        format_with_commas(clamped_value, Some(0))
+    } else {
+        format!(
+            "{} {}",
+            format_with_commas(clamped_value, Some(0)),
+            config.unit
+        )
     };
+
+    // Adaptive font sizing so the value text fits inside the inner circle
+    let char_count = value_text.chars().count().max(1) as f64;
+    let max_font_by_width = (2.0 * inner_radius * 0.85) / (char_count * 0.58);
+    let value_font_size = max_font_by_width.min(inner_radius * 0.6).clamp(12.0, 96.0);
+    let label_font_size = (value_font_size * 0.32).clamp(9.0, 22.0);
 
     let zone_arcs = compute_zone_arcs(config, start_angle, end_angle);
     let use_zone_style = !config.zones.is_empty();
@@ -337,17 +328,16 @@ fn compute_gauge_layout(
     };
 
     Some(GaugeLayout {
-        clamped_value,
         start_angle,
         end_angle,
         value_angle,
         center_x,
         center_y,
-        radius,
-        pivot_radius,
+        track_radius,
+        progress_radius,
         value_font_size,
         label_font_size,
-        needle,
+        value_text,
         zone_arcs,
         use_zone_style,
         active_color,
@@ -367,9 +357,10 @@ fn draw_gauge_chart(
     };
 
     context.clear_rect(0.0, 0.0, width, height);
-    context.set_line_width(config.arc_thickness);
 
+    // --- 1. Outer zone track (thin, all zones visible) ---
     if layout.use_zone_style {
+        context.set_line_width(config.track_thickness);
         let cap_angle = 0.001;
         for arc in &layout.zone_arcs {
             context.set_stroke_style_str(&arc.color);
@@ -378,7 +369,7 @@ fn draw_gauge_chart(
             let _ = context.arc(
                 layout.center_x,
                 layout.center_y,
-                layout.radius,
+                layout.track_radius,
                 arc.start_angle,
                 arc.end_angle,
             );
@@ -390,7 +381,7 @@ fn draw_gauge_chart(
                 let _ = context.arc(
                     layout.center_x,
                     layout.center_y,
-                    layout.radius,
+                    layout.track_radius,
                     arc.start_angle,
                     arc.start_angle + cap_angle,
                 );
@@ -403,7 +394,7 @@ fn draw_gauge_chart(
                 let _ = context.arc(
                     layout.center_x,
                     layout.center_y,
-                    layout.radius,
+                    layout.track_radius,
                     arc.end_angle - cap_angle,
                     arc.end_angle,
                 );
@@ -411,93 +402,60 @@ fn draw_gauge_chart(
             }
         }
     } else {
+        context.set_line_width(config.track_thickness);
         context.set_line_cap("round");
         context.set_stroke_style_str(&config.track_color);
         context.begin_path();
         let _ = context.arc(
             layout.center_x,
             layout.center_y,
-            layout.radius,
+            layout.track_radius,
             layout.start_angle,
             layout.end_angle,
         );
         context.stroke();
+    }
 
-        context.set_stroke_style_str(&config.progress_color);
+    // --- 2. Inner progress arc (thick, colored by active zone) ---
+    if layout.value_angle > layout.start_angle + 0.0001 {
+        context.set_line_width(config.progress_thickness);
+        context.set_line_cap("round");
+        context.set_stroke_style_str(&layout.active_color);
         context.begin_path();
         let _ = context.arc(
             layout.center_x,
             layout.center_y,
-            layout.radius,
+            layout.progress_radius,
             layout.start_angle,
             layout.value_angle,
         );
         context.stroke();
     }
 
-    // needle
-    context.set_fill_style_str(&config.needle_color);
-    context.begin_path();
-    context.move_to(layout.needle.tip.0, layout.needle.tip.1);
-    context.line_to(layout.needle.base_left.0, layout.needle.base_left.1);
-    context.line_to(layout.needle.base_right.0, layout.needle.base_right.1);
-    context.close_path();
-    context.fill();
-
-    // pivot fill
-    context.set_fill_style_str("white");
-    context.begin_path();
-    let _ = context.arc(
-        layout.center_x,
-        layout.center_y,
-        layout.pivot_radius,
-        0.0,
-        2.0 * PI,
-    );
-    context.fill();
-
-    // pivot outline
-    context.set_stroke_style_str(&config.pivot_border_color);
-    context.set_line_width(1.5);
-    context.begin_path();
-    let _ = context.arc(
-        layout.center_x,
-        layout.center_y,
-        layout.pivot_radius,
-        0.0,
-        2.0 * PI,
-    );
-    context.stroke();
-
+    // --- 3. Value + label inside the inner circle ---
     if config.show_value {
-        context.set_fill_style_str(&layout.active_color);
         context.set_text_align("center");
         context.set_text_baseline("middle");
-        context.set_font(&format!("bold {}px Arial", layout.value_font_size));
 
-        let value_text = if config.unit.is_empty() {
-            format_with_commas(layout.clamped_value, Some(0))
-        } else {
-            format!(
-                "{} {}",
-                format_with_commas(layout.clamped_value, Some(0)),
-                config.unit
+        let (value_y, label_y) = if layout.display_label.is_some() {
+            let gap = 4.0;
+            let block_h = layout.value_font_size + gap + layout.label_font_size;
+            let top = layout.center_y - block_h / 2.0;
+            (
+                top + layout.value_font_size / 2.0,
+                top + layout.value_font_size + gap + layout.label_font_size / 2.0,
             )
+        } else {
+            (layout.center_y, layout.center_y)
         };
-        let _ = context.fill_text(&value_text, layout.center_x, layout.center_y);
-    }
 
-    if config.show_value {
+        context.set_fill_style_str(&layout.active_color);
+        context.set_font(&format!("bold {}px Arial", layout.value_font_size));
+        let _ = context.fill_text(&layout.value_text, layout.center_x, value_y);
+
         if let Some(label) = &layout.display_label {
             context.set_font(&format!("{}px Arial", layout.label_font_size));
-            context.set_fill_style_str(&layout.active_color);
-            context.set_text_align("center");
-            context.set_text_baseline("middle");
-            let _ = context.fill_text(
-                label,
-                layout.center_x,
-                layout.center_y + layout.pivot_radius + layout.label_font_size + 4.0,
-            );
+            let _ = context.fill_text(label, layout.center_x, label_y);
         }
     }
 }
