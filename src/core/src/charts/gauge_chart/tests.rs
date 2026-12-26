@@ -85,47 +85,39 @@ fn angle_extent_for_upper_hemisphere() {
     assert!((max_sin - 1.0).abs() < 1e-9);
 }
 
-// ---------- layout: needle geometry ----------
+// ---------- layout: progress arc angle ----------
 
 #[wasm_bindgen_test]
-fn layout_needle_points_along_value_angle_at_min_mid_max() {
+fn layout_value_angle_tracks_min_mid_max() {
     let config = GaugeChartConfig::default();
     let min = compute_gauge_layout(500.0, 375.0, 0.0, &config).unwrap();
     let mid = compute_gauge_layout(500.0, 375.0, 50.0, &config).unwrap();
     let max = compute_gauge_layout(500.0, 375.0, 100.0, &config).unwrap();
 
-    // min (angle 135°): needle points to lower-left
-    assert!(min.needle.tip.0 < min.center_x);
-    assert!(min.needle.tip.1 > min.center_y);
-
-    // mid (angle 270°): needle points straight up
-    assert!((mid.needle.tip.0 - mid.center_x).abs() < 1e-9);
-    assert!(mid.needle.tip.1 < mid.center_y);
-
-    // max (angle 45°): needle points to lower-right
-    assert!(max.needle.tip.0 > max.center_x);
-    assert!(max.needle.tip.1 > max.center_y);
+    // min → start of sweep
+    assert!((min.value_angle - min.start_angle).abs() < 1e-9);
+    // mid → halfway through sweep
+    let half = (mid.start_angle + mid.end_angle) / 2.0;
+    assert!((mid.value_angle - half).abs() < 1e-9);
+    // max → end of sweep
+    assert!((max.value_angle - max.end_angle).abs() < 1e-9);
 }
 
+// ---------- layout: track / progress radii ----------
+
 #[wasm_bindgen_test]
-fn layout_needle_geometry_is_consistent() {
+fn layout_track_and_progress_radii_are_ordered() {
     let config = GaugeChartConfig::default();
     let layout = compute_gauge_layout(500.0, 375.0, 50.0, &config).unwrap();
 
-    // tip is at (radius - arc_thickness - 4) from center
-    let dx = layout.needle.tip.0 - layout.center_x;
-    let dy = layout.needle.tip.1 - layout.center_y;
-    let tip_dist = (dx * dx + dy * dy).sqrt();
-    let expected_tip = layout.radius - config.arc_thickness - 4.0;
-    assert!((tip_dist - expected_tip).abs() < 1e-9);
+    // Progress arc sits strictly inside the track
+    assert!(layout.track_radius > layout.progress_radius);
+    assert!(layout.progress_radius > 0.0);
 
-    // base center is at pivot_radius from center
-    let bcx = (layout.needle.base_left.0 + layout.needle.base_right.0) / 2.0;
-    let bcy = (layout.needle.base_left.1 + layout.needle.base_right.1) / 2.0;
-    let bdx = bcx - layout.center_x;
-    let bdy = bcy - layout.center_y;
-    let base_dist = (bdx * bdx + bdy * bdy).sqrt();
-    assert!((base_dist - layout.pivot_radius).abs() < 1e-9);
+    // track_radius - progress_radius = track_thickness/2 + track_gap + progress_thickness/2
+    let expected_diff =
+        config.track_thickness / 2.0 + config.track_gap + config.progress_thickness / 2.0;
+    assert!((layout.track_radius - layout.progress_radius - expected_diff).abs() < 1e-9);
 }
 
 // ---------- layout: sizing and clamping ----------
@@ -142,24 +134,27 @@ fn layout_clamps_value_outside_range() {
     let config = GaugeChartConfig::default();
     let below = compute_gauge_layout(500.0, 375.0, -50.0, &config).unwrap();
     let above = compute_gauge_layout(500.0, 375.0, 200.0, &config).unwrap();
-    assert!((below.clamped_value - 0.0).abs() < 1e-9);
-    assert!((above.clamped_value - 100.0).abs() < 1e-9);
+
+    // value_angle pinned to sweep boundaries
+    assert!((below.value_angle - below.start_angle).abs() < 1e-9);
+    assert!((above.value_angle - above.end_angle).abs() < 1e-9);
+
+    // value_text renders the clamped value
+    assert_eq!(below.value_text, "0");
+    assert_eq!(above.value_text, "100");
 }
 
 #[wasm_bindgen_test]
-fn layout_radius_respects_minimum_floor_on_tiny_canvas() {
+fn layout_tiny_canvas_respects_radius_floor() {
     let config = GaugeChartConfig::default();
     let layout = compute_gauge_layout(50.0, 40.0, 50.0, &config).unwrap();
-    assert!((layout.radius - 10.0).abs() < 1e-9);
-}
 
-#[wasm_bindgen_test]
-fn layout_pivot_radius_clamps_at_bounds() {
-    let config = GaugeChartConfig::default();
-    let tiny = compute_gauge_layout(50.0, 40.0, 50.0, &config).unwrap();
-    assert!((tiny.pivot_radius - 20.0).abs() < 1e-9);
-    let huge = compute_gauge_layout(5000.0, 3750.0, 50.0, &config).unwrap();
-    assert!((huge.pivot_radius - 70.0).abs() < 1e-9);
+    // radius is floored at 10.0 → track_radius = 10 - track_thickness/2 = 6.0
+    let expected_track = (10.0 - config.track_thickness / 2.0).max(1.0);
+    assert!((layout.track_radius - expected_track).abs() < 1e-9);
+
+    // progress_radius never collapses below 1.0 even when the formula goes negative
+    assert!(layout.progress_radius >= 1.0 - 1e-9);
 }
 
 #[wasm_bindgen_test]
@@ -168,6 +163,27 @@ fn layout_returns_none_for_zero_dimensions() {
     assert!(compute_gauge_layout(0.0, 375.0, 50.0, &config).is_none());
     assert!(compute_gauge_layout(500.0, 0.0, 50.0, &config).is_none());
     assert!(compute_gauge_layout(-1.0, -1.0, 50.0, &config).is_none());
+}
+
+// ---------- layout: value text formatting ----------
+
+#[wasm_bindgen_test]
+fn layout_value_text_without_unit() {
+    let config = GaugeChartConfig::default();
+    let layout = compute_gauge_layout(500.0, 375.0, 42.0, &config).unwrap();
+    assert_eq!(layout.value_text, "42");
+}
+
+#[wasm_bindgen_test]
+fn layout_value_text_with_unit() {
+    let config = GaugeChartConfig {
+        min: 0.0,
+        max: 5000.0,
+        unit: "KES".to_string(),
+        ..Default::default()
+    };
+    let layout = compute_gauge_layout(500.0, 375.0, 3730.0, &config).unwrap();
+    assert_eq!(layout.value_text, "3,730 KES");
 }
 
 // ---------- layout: style selection ----------
