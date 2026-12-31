@@ -17,7 +17,7 @@
 //!
 //! ## Live Demo
 //!
-//! [https://elonaire.github.io/detaxine-charts/](https://elonaire.github.io/detaxine-charts/)
+//! [https://detaxine-rs.github.io/detaxine-charts/](https://detaxine-rs.github.io/detaxine-charts/)
 //!
 //! ## Usage
 //!
