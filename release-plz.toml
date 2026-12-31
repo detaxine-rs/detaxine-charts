@@ -1,0 +1,14 @@
+[workspace]
+publish = false
+git_only = true
+git_release_enable = false
+git_tag_enable = false
+git_tag_name = "v{{ version }}"
+changelog_update = true
+dependencies_update = true
+
+# Only the cli app is versioned. Add `release = false` for any other crate.
+[[package]]
+name = "detaxine-charts"
+git_tag_name = "v{{ version }}"
+git_only = true

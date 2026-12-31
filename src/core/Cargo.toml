@@ -1,10 +1,9 @@
 [package]
 name = "detaxine-charts"
-version = "0.8.36"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 description = "A data visualization library for Leptos"
-license = "MIT OR Apache-2.0"
-license-file = "../../LICENSE-APACHE"
+license.workspace = true
 repository = "https://github.com/detaxine-rs/detaxine-charts"
 homepage = "https://detaxine-rs.github.io/detaxine-charts/"
 documentation = "https://docs.rs/detaxine-charts"
