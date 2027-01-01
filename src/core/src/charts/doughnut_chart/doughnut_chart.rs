@@ -3,7 +3,8 @@ use leptos::{
     html::{Canvas, Div},
     prelude::*,
 };
-use leptos_use::{UseResizeObserverReturn, use_resize_observer};
+use leptos_use::UseResizeObserverReturn;
+use leptos_use_resize_observer::use_resize_observer;
 use std::f64::consts::PI;
 use web_sys::{
     CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, wasm_bindgen::JsCast, window,
