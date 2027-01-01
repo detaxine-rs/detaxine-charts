@@ -37,7 +37,8 @@ hydrate = ["leptos/hydrate"]
 
 [dependencies]
 leptos = { workspace = true }
-leptos-use = "0.19.2"
+leptos-use = { workspace = true }
+leptos-use-resize-observer = { workspace = true }
 web-sys = { workspace = true }
 
 [dev-dependencies]
@@ -46,9 +47,9 @@ wasm-bindgen-test = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 leptos_axum = "0.8.10"
 axum = "0.8.9"
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "net", "macros"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "net", "macros"] }
 any_spawner = { version = "0.3", features = ["tokio"] }
-tower-http = { version = "0.7.0", features = ["fs"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
 
 [package.metadata.leptos]
 output-name = "ssr_check"

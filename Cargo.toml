@@ -3,14 +3,14 @@ resolver = "3"
 members = ["src/core"]
 
 [workspace.package]
-version = "0.8.37"
+version = "0.8.38"
 edition = "2024"
 authors = ["Elon Aseneka Idiong'o"]
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-leptos = { version = "0.8.20", default-features = false }
-web-sys = { version = "0.3.103", features = [
+leptos = { version = "0.8.23", default-features = false }
+web-sys = { version = "0.3.109", features = [
     "HtmlSelectElement",
     "HtmlDocument",
     "HtmlCanvasElement",
@@ -18,7 +18,9 @@ web-sys = { version = "0.3.103", features = [
     "DomRect",
     "Element",
 ] }
-wasm-bindgen-test = "0.3.76"
+wasm-bindgen-test = "0.3.82"
+leptos-use = "0.20.0"
+leptos-use-resize-observer = "0.20.0"
 
 [profile.release]
 strip = true

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.38](https://github.com/detaxine-rs/detaxine-charts/compare/v0.8.37...v0.8.38) - 2027-01-01
+
+### Added
+
+- package upgrades
+
 ## [0.8.37](https://github.com/detaxine-rs/detaxine-charts/compare/v0.8.34...v0.8.37) - 2026-12-31
 
 ### Added
